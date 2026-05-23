@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>영화 예매 키오스크</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif; background: #F4F6FA; min-height: 100vh; }
+
+:root {
+  --main: #1A6FDB;
+  --main-light: #E6F1FB;
+  --success: #2E7D32;
+  --success-light: #EAF3DE;
+  --bg: #F4F6FA;
+  --card: #fff;
+  --text: #1a1a1a;
+  --muted: #555;
+  --border: #D0D8E8;
+  --radius: 20px;
+  --radius-lg: 28px;
+}
+
+.kiosk-wrap { background: var(--bg); min-height: 100vh; max-width: 700px; margin: 0 auto; }
+
+.header {
+  background: var(--main); color: #fff;
+  padding: 20px 24px; display: flex; align-items: center; gap: 14px;
+  position: sticky; top: 0; z-index: 100;
+}
+.header-icon { font-size: 38px; line-height: 1; }
+.header-title { font-size: 26px; font-weight: 700; }
+.header-sub { font-size: 16px; opacity: 0.85; margin-top: 2px; }
+
+.step-bar {
+  background: #fff; border-bottom: 1.5px solid var(--border);
+  padding: 12px 16px; display: flex; align-items: center; overflow-x: auto;
+}
+.step-item { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.step-num {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; font-weight: 700;
+  background: var(--border); color: var(--muted); transition: all 0.3s;
+}
+.step-num.done { background: var(--success); color: #fff; }
+.step-num.active { background: var(--main); color: #fff; box-shadow: 0 0 0 4px var(--main-light); }
+.step-label { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.step-label.active { color: var(--main); }
+.step-label.done { color: var(--success); }
+.step-arrow { color: var(--border); font-size: 18px; margin: 0 6px; flex-shrink: 0; }
+
+.page { display: none; padding: 24px; animation: fadeIn 0.25s ease; }
+.page.active { display: block; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+.section-title { font-size: 26px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.section-sub { font-size: 17px; color: var(--muted); margin-bottom: 18px; }
+
+/* 영화 */
+.movie-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 20px; }
+.movie-card {
+  background: var(--card); border: 2.5px solid var(--border);
+  border-radius: var(--radius-lg); cursor: pointer; transition: all 0.2s;
+  overflow: hidden; text-align: left; display: flex; flex-direction: column;
+}
+.movie-card:hover { border-color: var(--main); transform: translateY(-2px); }
+.movie-card.selected { border-color: var(--main); background: var(--main-light); }
+.movie-poster {
+  font-size: 68px; text-align: center; padding: 16px 8px 10px;
+  background: linear-gradient(135deg, #e8edf5, #d0daf0);
+  display: flex; align-items: center; justify-content: center; min-height: 96px;
+}
+.movie-info { padding: 12px 14px 14px; }
+.movie-name { font-size: 19px; font-weight: 700; color: var(--text); margin-bottom: 4px; line-height: 1.2; }
+.movie-tag { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 20px; margin-bottom: 6px; }
+.tag-action { background: #FAEEDA; color: #854F0B; }
+.tag-comedy { background: #EAF3DE; color: #3B6D11; }
+.tag-family { background: #E1F5EE; color: #0F6E56; }
+.tag-animation { background: #EEEDFE; color: #3C3489; }
+.movie-desc { font-size: 14px; color: var(--muted); line-height: 1.5; }
+.movie-rating { font-size: 14px; color: #E8700A; font-weight: 600; margin-top: 5px; }
+
+/* 날짜/시간 */
+.date-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+.date-btn {
+  background: var(--card); border: 2.5px solid var(--border);
+  border-radius: var(--radius); padding: 14px 8px;
+  cursor: pointer; text-align: center; transition: all 0.2s; font-family: inherit;
+}
+.date-btn:hover { border-color: var(--main); }
+.date-btn.selected { border-color: var(--main); background: var(--main-light); }
+.date-day { font-size: 14px; color: var(--muted); font-weight: 600; }
+.date-num { font-size: 28px; font-weight: 700; color: var(--text); margin: 3px 0; }
+.date-month { font-size: 13px; color: var(--muted); }
+.date-btn.selected .date-num { color: var(--main); }
+
+.time-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+.time-btn {
+  background: var(--card); border: 2.5px solid var(--border);
+  border-radius: var(--radius); padding: 14px 8px;
+  cursor: pointer; text-align: center; font-family: inherit; transition: all 0.2s;
+}
+.time-btn:hover { border-color: var(--main); }
+.time-btn.selected { border-color: var(--main); background: var(--main-light); }
+.time-label { font-size: 22px; font-weight: 700; color: var(--text); }
+.time-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.time-btn.selected .time-label { color: var(--main); }
+
+/* 인원 */
+.notice-box {
+  background: var(--main-light); border: 1.5px solid #B5D4F4;
+  border-radius: var(--radius); padding: 14px 18px;
+  font-size: 16px; color: #185FA5; margin-bottom: 14px;
+  display: flex; align-items: center; gap: 10px;
+}
+.counter-row {
+  display: flex; align-items: center; background: var(--card);
+  border: 2px solid var(--border); border-radius: var(--radius);
+  padding: 14px 18px; gap: 14px; margin-bottom: 10px;
+}
+.counter-label { flex: 1; }
+.counter-name { font-size: 19px; font-weight: 700; color: var(--text); }
+.counter-desc { font-size: 13px; color: var(--muted); }
+.counter-controls { display: flex; align-items: center; gap: 12px; }
+.count-btn {
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 2.5px solid var(--main); background: #fff; color: var(--main);
+  font-size: 26px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s; font-family: inherit; line-height: 1;
+}
+.count-btn:hover { background: var(--main); color: #fff; }
+.count-btn:disabled { border-color: var(--border); color: var(--border); cursor: default; }
+.count-btn:disabled:hover { background: #fff; color: var(--border); }
+.count-val { font-size: 26px; font-weight: 700; color: var(--text); min-width: 30px; text-align: center; }
+
+/* 좌석 */
+.seat-legend {
+  display: flex; gap: 16px; flex-wrap: wrap;
+  margin-bottom: 16px; padding: 12px 16px;
+  background: var(--card); border-radius: var(--radius);
+  border: 1.5px solid var(--border);
+}
+.legend-item { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--text); }
+.legend-box {
+  width: 28px; height: 28px; border-radius: 8px;
+  border: 2px solid transparent; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700;
+}
+.legend-box.available { background: #fff; border-color: var(--border); }
+.legend-box.selected-seat { background: var(--main); border-color: var(--main); color: #fff; }
+.legend-box.disabled-seat { background: #E6F1FB; border-color: #5BA4F0; }
+.legend-box.taken { background: #f0f0f0; border-color: #ccc; color: #aaa; }
+
+.screen-label {
+  text-align: center; padding: 10px;
+  background: linear-gradient(180deg, #888 0%, #bbb 100%);
+  color: #fff; font-size: 15px; font-weight: 700;
+  border-radius: 8px 8px 0 0; margin-bottom: 4px; letter-spacing: 2px;
+}
+.screen-curve {
+  height: 16px; background: #F4F6FA;
+  border-top: 3px solid #ccc; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  margin-bottom: 18px;
+}
+
+.seat-grid-wrap { overflow-x: auto; padding-bottom: 8px; }
+.seat-grid {
+  display: grid;
+  gap: 8px;
+  margin: 0 auto;
+  width: fit-content;
+}
+.seat-row { display: flex; align-items: center; gap: 8px; }
+.row-label {
+  width: 28px; text-align: center;
+  font-size: 14px; font-weight: 700; color: var(--muted);
+  flex-shrink: 0;
+}
+.seat-gap { width: 16px; flex-shrink: 0; }
+
+.seat {
+  width: 40px; height: 36px; border-radius: 8px 8px 4px 4px;
+  border: 2px solid var(--border); background: #fff;
+  cursor: pointer; font-size: 12px; font-weight: 700; color: var(--muted);
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s; position: relative; flex-shrink: 0;
+  font-family: inherit;
+}
+.seat:hover:not(.taken):not(.disabled-zone) { border-color: var(--main); background: var(--main-light); transform: scale(1.08); }
+.seat.selected-seat { background: var(--main); border-color: var(--main); color: #fff; }
+.seat.taken { background: #f0f0f0; border-color: #ddd; color: #ccc; cursor: default; }
+.seat.disabled-zone { background: #E6F1FB; border-color: #5BA4F0; color: #185FA5; cursor: pointer; }
+.seat.disabled-zone.selected-seat { background: #0C447C; border-color: #0C447C; color: #fff; }
+
+.seat-info-box {
+  background: var(--success-light); border: 1.5px solid #81C784;
+  border-radius: var(--radius); padding: 12px 16px;
+  font-size: 15px; color: var(--success); margin: 14px 0;
+  display: flex; align-items: center; gap: 10px;
+}
+.seat-warning {
+  background: #FFF8E1; border: 1.5px solid #FFD54F;
+  border-radius: var(--radius); padding: 12px 16px;
+  font-size: 15px; color: #E65100; margin: 10px 0;
+  display: flex; align-items: center; gap: 10px;
+}
+
+/* 요약/결제 */
+.summary-card {
+  background: var(--card); border: 2.5px solid var(--border);
+  border-radius: var(--radius-lg); padding: 22px; margin-bottom: 14px;
+}
+.summary-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 0; border-bottom: 1px solid var(--border);
+}
+.summary-row:last-child { border-bottom: none; }
+.summary-icon { font-size: 26px; width: 36px; text-align: center; flex-shrink: 0; }
+.summary-key { font-size: 15px; color: var(--muted); font-weight: 600; min-width: 80px; }
+.summary-val { font-size: 18px; font-weight: 700; color: var(--text); }
+
+.total-box {
+  background: var(--main); color: #fff;
+  border-radius: var(--radius); padding: 16px 22px;
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;
+}
+.total-label { font-size: 19px; font-weight: 600; }
+.total-amount { font-size: 28px; font-weight: 700; }
+
+.pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 22px; }
+.pay-btn {
+  background: var(--card); border: 2.5px solid var(--border);
+  border-radius: var(--radius-lg); padding: 20px 10px;
+  cursor: pointer; text-align: center; font-family: inherit;
+  transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.pay-btn:hover { border-color: var(--main); transform: translateY(-2px); }
+.pay-btn.selected { border-color: var(--main); background: var(--main-light); }
+.pay-icon { font-size: 40px; }
+.pay-label { font-size: 17px; font-weight: 700; color: var(--text); }
+.pay-desc { font-size: 13px; color: var(--muted); }
+
+/* 네비 버튼 */
+.nav-row { display: flex; gap: 12px; margin-top: 8px; }
+.btn-back {
+  background: #fff; border: 2.5px solid var(--border);
+  border-radius: var(--radius); padding: 16px 22px;
+  font-size: 19px; font-weight: 700; cursor: pointer;
+  color: var(--muted); font-family: inherit; transition: all 0.15s;
+}
+.btn-back:hover { border-color: var(--muted); }
+.btn-next {
+  flex: 1; background: var(--main); border: none;
+  border-radius: var(--radius); padding: 18px 22px;
+  font-size: 20px; font-weight: 700; cursor: pointer;
+  color: #fff; font-family: inherit; transition: all 0.15s;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-next:hover { background: #155CB5; }
+.btn-next:disabled { background: var(--border); cursor: default; }
+
+/* 완료 */
+.done-wrap { text-align: center; padding: 20px 0 40px; }
+.done-icon { font-size: 90px; margin-bottom: 16px; }
+.done-title { font-size: 30px; font-weight: 700; color: var(--success); margin-bottom: 10px; }
+.done-sub { font-size: 19px; color: var(--muted); margin-bottom: 26px; }
+.ticket-card {
+  background: var(--card); border: 3px dashed var(--main);
+  border-radius: var(--radius-lg); padding: 24px 22px; margin-bottom: 24px; text-align: left;
+}
+.ticket-header { font-size: 14px; color: var(--main); font-weight: 700; letter-spacing: 1px; margin-bottom: 14px; text-align: center; }
+.ticket-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.ticket-row:last-child { border-bottom: none; }
+.t-icon { font-size: 22px; width: 30px; }
+.t-key { font-size: 14px; color: var(--muted); min-width: 70px; font-weight: 600; }
+.t-val { font-size: 17px; font-weight: 700; color: var(--text); }
+.btn-restart {
+  background: var(--main); border: none; border-radius: var(--radius);
+  padding: 18px 36px; font-size: 20px; font-weight: 700;
+  cursor: pointer; color: #fff; font-family: inherit; transition: all 0.15s;
+}
+.btn-restart:hover { background: #155CB5; }
+
+@media (max-width: 480px) {
+  .movie-grid { grid-template-columns: 1fr; }
+  .date-grid { grid-template-columns: repeat(2, 1fr); }
+  .time-grid { grid-template-columns: repeat(2, 1fr); }
+  .pay-grid { grid-template-columns: 1fr; }
+  .seat { width: 34px; height: 30px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+<div class="kiosk-wrap">
+  <div class="header">
+    <div class="header-icon">🎬</div>
+    <div>
+      <div class="header-title">영화 예매</div>
+      <div class="header-sub">보고 싶은 영화를 골라보세요!</div>
+    </div>
+  </div>
+
+  <div class="step-bar" id="stepBar">
+    <div class="step-item">
+      <div class="step-num active" id="s1">1</div>
+      <div class="step-label active" id="sl1">영화</div>
+    </div>
+    <div class="step-arrow">›</div>
+    <div class="step-item">
+      <div class="step-num" id="s2">2</div>
+      <div class="step-label" id="sl2">날짜·시간</div>
+    </div>
+    <div class="step-arrow">›</div>
+    <div class="step-item">
+      <div class="step-num" id="s3">3</div>
+      <div class="step-label" id="sl3">인원</div>
+    </div>
+    <div class="step-arrow">›</div>
+    <div class="step-item">
+      <div class="step-num" id="s4">4</div>
+      <div class="step-label" id="sl4">좌석</div>
+    </div>
+    <div class="step-arrow">›</div>
+    <div class="step-item">
+      <div class="step-num" id="s5">5</div>
+      <div class="step-label" id="sl5">결제</div>
+    </div>
+  </div>
+
+  <!-- STEP 1: 영화 -->
+  <div class="page active" id="page1">
+    <h2 class="section-title">🎥 영화를 골라주세요</h2>
+    <p class="section-sub">보고 싶은 영화를 눌러보세요!</p>
+    <div class="movie-grid">
+      <button class="movie-card" onclick="selectMovie(this,'슈퍼 히어로 어드벤처','🦸')">
+        <div class="movie-poster">🦸</div>
+        <div class="movie-info">
+          <div class="movie-name">슈퍼 히어로 어드벤처</div>
+          <span class="movie-tag tag-action">액션</span>
+          <div class="movie-desc">히어로들이 세상을 구하는 신나는 이야기</div>
+          <div class="movie-rating">⭐ 9.2 / 10</div>
+        </div>
+      </button>
+      <button class="movie-card" onclick="selectMovie(this,'웃음 가득 코미디','😂')">
+        <div class="movie-poster">😂</div>
+        <div class="movie-info">
+          <div class="movie-name">웃음 가득 코미디</div>
+          <span class="movie-tag tag-comedy">코미디</span>
+          <div class="movie-desc">배꼽 잡는 웃음이 가득한 유쾌한 영화</div>
+          <div class="movie-rating">⭐ 8.7 / 10</div>
+        </div>
+      </button>
+      <button class="movie-card" onclick="selectMovie(this,'가족과 함께','👨‍👩‍👧‍👦')">
+        <div class="movie-poster">👨‍👩‍👧‍👦</div>
+        <div class="movie-info">
+          <div class="movie-name">가족과 함께</div>
+          <span class="movie-tag tag-family">가족</span>
+          <div class="movie-desc">온 가족이 함께 볼 수 있는 따뜻한 영화</div>
+          <div class="movie-rating">⭐ 9.0 / 10</div>
+        </div>
+      </button>
+      <button class="movie-card" onclick="selectMovie(this,'신나는 애니메이션','🐉')">
+        <div class="movie-poster">🐉</div>
+        <div class="movie-info">
+          <div class="movie-name">신나는 애니메이션</div>
+          <span class="movie-tag tag-animation">애니메이션</span>
+          <div class="movie-desc">귀여운 캐릭터들의 모험 이야기</div>
+          <div class="movie-rating">⭐ 9.5 / 10</div>
+        </div>
+      </button>
+    </div>
+    <div class="nav-row">
+      <button class="btn-next" id="btn1" onclick="goStep(2)" disabled>다음으로 →</button>
+    </div>
+  </div>
+
+  <!-- STEP 2: 날짜/시간 -->
+  <div class="page" id="page2">
+    <h2 class="section-title">📅 날짜를 골라주세요</h2>
+    <p class="section-sub">언제 보실 건가요?</p>
+    <div class="date-grid" id="date-grid"></div>
+    <h2 class="section-title" style="margin-top:4px;">🕐 시간을 골라주세요</h2>
+    <p class="section-sub">몇 시에 볼 건가요?</p>
+    <div class="time-grid">
+      <button class="time-btn" onclick="selectTime(this,'10:00 오전')"><div class="time-label">10:00</div><div class="time-sub">오전</div></button>
+      <button class="time-btn" onclick="selectTime(this,'13:00 오후')"><div class="time-label">13:00</div><div class="time-sub">오후</div></button>
+      <button class="time-btn" onclick="selectTime(this,'15:30 오후')"><div class="time-label">15:30</div><div class="time-sub">오후</div></button>
+      <button class="time-btn" onclick="selectTime(this,'18:00 저녁')"><div class="time-label">18:00</div><div class="time-sub">저녁</div></button>
+      <button class="time-btn" onclick="selectTime(this,'20:30 저녁')"><div class="time-label">20:30</div><div class="time-sub">저녁</div></button>
+      <button class="time-btn" onclick="selectTime(this,'22:00 밤')"><div class="time-label">22:00</div><div class="time-sub">밤</div></button>
+    </div>
+    <div class="nav-row">
+      <button class="btn-back" onclick="goStep(1)">← 뒤로</button>
+      <button class="btn-next" id="btn2" onclick="goStep(3)" disabled>다음으로 →</button>
+    </div>
+  </div>
+
+  <!-- STEP 3: 인원 -->
+  <div class="page" id="page3">
+    <h2 class="section-title">👥 몇 명이 볼 건가요?</h2>
+    <p class="section-sub">+ 와 − 버튼을 눌러주세요!</p>
+    <div class="notice-box">
+      <span style="font-size:22px;">ℹ️</span>
+      <span>장애인 할인: 본인 1명 무료! 동반 1명 50% 할인</span>
+    </div>
+    <div class="counter-row">
+      <div class="counter-label">
+        <div class="counter-name">🧑 일반</div>
+        <div class="counter-desc">1인 15,000원</div>
+      </div>
+      <div class="counter-controls">
+        <button class="count-btn" onclick="changeCount('adult',-1)" id="adult-minus" disabled>−</button>
+        <span class="count-val" id="adult-val">0</span>
+        <button class="count-btn" onclick="changeCount('adult',1)">+</button>
+      </div>
+    </div>
+    <div class="counter-row">
+      <div class="counter-label">
+        <div class="counter-name">♿ 장애인</div>
+        <div class="counter-desc">본인 무료 · 동반 50% 할인</div>
+      </div>
+      <div class="counter-controls">
+        <button class="count-btn" onclick="changeCount('disabled',-1)" id="disabled-minus" disabled>−</button>
+        <span class="count-val" id="disabled-val">0</span>
+        <button class="count-btn" onclick="changeCount('disabled',1)">+</button>
+      </div>
+    </div>
+    <div class="counter-row">
+      <div class="counter-label">
+        <div class="counter-name">👶 어린이</div>
+        <div class="counter-desc">1인 8,000원 (만 12세 이하)</div>
+      </div>
+      <div class="counter-controls">
+        <button class="count-btn" onclick="changeCount('child',-1)" id="child-minus" disabled>−</button>
+        <span class="count-val" id="child-val">0</span>
+        <button class="count-btn" onclick="changeCount('child',1)">+</button>
+      </div>
+    </div>
+    <div class="total-box" style="margin-top:16px;">
+      <span class="total-label">💳 총 금액</span>
+      <span class="total-amount" id="total-price">0원</span>
+    </div>
+    <div class="nav-row">
+      <button class="btn-back" onclick="goStep(2)">← 뒤로</button>
+      <button class="btn-next" id="btn3" onclick="goStep(4)" disabled>좌석 선택 →</button>
+    </div>
+  </div>
+
+  <!-- STEP 4: 좌석 -->
+  <div class="page" id="page4">
+    <h2 class="section-title">💺 자리를 골라주세요</h2>
+    <p class="section-sub">원하는 자리를 눌러서 선택하세요!</p>
+
+    <div class="seat-legend">
+      <div class="legend-item"><div class="legend-box available"></div> 빈 자리</div>
+      <div class="legend-item"><div class="legend-box selected-seat">✓</div> 내 자리</div>
+      <div class="legend-item"><div class="legend-box disabled-seat">♿</div> 장애인석</div>
+      <div class="legend-item"><div class="legend-box taken">✕</div> 예약됨</div>
+    </div>
+
+    <div class="screen-label">🎬 스크린</div>
+    <div class="screen-curve"></div>
+
+    <div class="seat-grid-wrap">
+      <div id="seat-grid-container"></div>
+    </div>
+
+    <div id="seat-status-box" class="seat-warning" style="display:none;">
+      <span style="font-size:20px;">⚠️</span>
+      <span id="seat-status-text">자리를 선택해주세요!</span>
+    </div>
+    <div id="seat-ok-box" class="seat-info-box" style="display:none;">
+      <span style="font-size:20px;">✅</span>
+      <span id="seat-ok-text">선택 완료!</span>
+    </div>
+
+    <div class="nav-row" style="margin-top:16px;">
+      <button class="btn-back" onclick="goStep(3)">← 뒤로</button>
+      <button class="btn-next" id="btn4" onclick="goStep(5)" disabled>결제하기 →</button>
+    </div>
+  </div>
+
+  <!-- STEP 5: 결제 -->
+  <div class="page" id="page5">
+    <h2 class="section-title">✅ 확인하고 결제해요</h2>
+    <p class="section-sub">내용을 확인하고 결제 방법을 골라주세요!</p>
+    <div class="summary-card" id="summary-card"></div>
+    <div class="total-box">
+      <span class="total-label">💳 총 결제 금액</span>
+      <span class="total-amount" id="final-price">0원</span>
+    </div>
+    <h3 style="font-size:21px;font-weight:700;margin-bottom:12px;">💳 결제 방법 선택</h3>
+    <div class="pay-grid">
+      <button class="pay-btn" onclick="selectPay(this,'카드 결제')"><span class="pay-icon">💳</span><span class="pay-label">카드 결제</span><span class="pay-desc">신용·체크카드</span></button>
+      <button class="pay-btn" onclick="selectPay(this,'현금 결제')"><span class="pay-icon">💵</span><span class="pay-label">현금 결제</span><span class="pay-desc">현금으로 결제</span></button>
+      <button class="pay-btn" onclick="selectPay(this,'삼성페이')"><span class="pay-icon">📱</span><span class="pay-label">삼성페이</span><span class="pay-desc">스마트폰 결제</span></button>
+      <button class="pay-btn" onclick="selectPay(this,'카카오페이')"><span class="pay-icon">💬</span><span class="pay-label">카카오페이</span><span class="pay-desc">카카오 앱 결제</span></button>
+    </div>
+    <div class="nav-row">
+      <button class="btn-back" onclick="goStep(4)">← 뒤로</button>
+      <button class="btn-next" id="btn5" onclick="completePurchase()" disabled>🎟️ 예매 완료!</button>
+    </div>
+  </div>
+
+  <!-- STEP 6: 완료 -->
+  <div class="page" id="page6">
+    <div class="done-wrap">
+      <div class="done-icon">🎉</div>
+      <div class="done-title">예매가 완료됐어요!</div>
+      <div class="done-sub">즐거운 영화 관람 되세요 😊</div>
+      <div class="ticket-card">
+        <div class="ticket-header">🎟️ 내 티켓</div>
+        <div id="ticket-info"></div>
+      </div>
+      <button class="btn-restart" onclick="restart()">🏠 처음으로 돌아가기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 날짜 자동 계산 ──────────────────────────────────────────────
+(function buildDates() {
+  const days = ['일','월','화','수','목','금','토'];
+  const labels = ['오늘','내일','모레'];
+  const today = new Date();
+  const grid = document.getElementById('date-grid');
+  for (let i = 0; i < 6; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() + i);
+    const label = i < 3 ? labels[i] : days[d.getDay()] + '요일';
+    const dateStr = d.getMonth()+1 + '월 ' + d.getDate() + '일 (' + days[d.getDay()] + ')';
+    const btn = document.createElement('button');
+    btn.className = 'date-btn';
+    btn.innerHTML = `<div class="date-day">${label}</div><div class="date-num">${d.getDate()}</div><div class="date-month">${d.getMonth()+1}월 (${days[d.getDay()]})</div>`;
+    btn.onclick = function() { selectDate(this, dateStr); };
+    grid.appendChild(btn);
+  }
+})();
+
+// ── 상태 ────────────────────────────────────────────────────────
+const state = {
+  movie: null, movieEmoji: '', date: null, time: null,
+  adult: 0, disabled: 0, child: 0,
+  selectedSeats: [], payMethod: null
+};
+
+// ── 좌석 배치 ────────────────────────────────────────────────────
+// 행: A~G (7행), 열: 1~10
+// 마지막 두 행 양쪽 끝 2자리: 장애인석
+// 미리 예약된 자리(랜덤 고정)
+const ROWS = ['A','B','C','D','E','F','G'];
+const COLS = 10;
+const TAKEN_SEATS = new Set(['A3','A7','B2','B8','C4','C6','D1','D5','D9','E3','E7','F4']);
+const DISABLED_SEATS = new Set(['F1','F2','F9','F10','G1','G2','G9','G10']);
+
+function buildSeatGrid() {
+  const container = document.getElementById('seat-grid-container');
+  container.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'seat-grid';
+
+  ROWS.forEach(row => {
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'seat-row';
+
+    const rowLabel = document.createElement('div');
+    rowLabel.className = 'row-label';
+    rowLabel.textContent = row;
+    rowDiv.appendChild(rowLabel);
+
+    for (let c = 1; c <= COLS; c++) {
+      if (c === 5) {
+        const gap = document.createElement('div');
+        gap.className = 'seat-gap';
+        rowDiv.appendChild(gap);
+      }
+      const id = row + c;
+      const btn = document.createElement('button');
+      btn.className = 'seat';
+      btn.id = 'seat-' + id;
+      btn.dataset.id = id;
+      btn.textContent = c;
+
+      if (TAKEN_SEATS.has(id)) {
+        btn.classList.add('taken');
+        btn.disabled = true;
+        btn.textContent = '✕';
+        btn.title = '예약된 자리';
+      } else if (DISABLED_SEATS.has(id)) {
+        btn.classList.add('disabled-zone');
+        btn.innerHTML = '♿';
+        btn.title = '장애인 우선석';
+        btn.onclick = () => toggleSeat(id, true);
+      } else {
+        btn.onclick = () => toggleSeat(id, false);
+      }
+      rowDiv.appendChild(btn);
+    }
+    grid.appendChild(rowDiv);
+  });
+  container.appendChild(grid);
+}
+
+function toggleSeat(id, isDisabled) {
+  const needed = state.adult + state.disabled + state.child;
+  const idx = state.selectedSeats.indexOf(id);
+  const btn = document.getElementById('seat-' + id);
+
+  if (idx >= 0) {
+    // 선택 해제
+    state.selectedSeats.splice(idx, 1);
+    btn.classList.remove('selected-seat');
+    if (isDisabled) btn.innerHTML = '♿'; else btn.textContent = btn.dataset.id.slice(1);
+  } else {
+    if (state.selectedSeats.length >= needed) {
+      // 초과 선택 방지: 가장 먼저 선택한 것 해제
+      const oldId = state.selectedSeats.shift();
+      const oldBtn = document.getElementById('seat-' + oldId);
+      oldBtn.classList.remove('selected-seat');
+      const oldIsDisabled = DISABLED_SEATS.has(oldId);
+      if (oldIsDisabled) oldBtn.innerHTML = '♿'; else oldBtn.textContent = oldId.slice(1);
+    }
+    state.selectedSeats.push(id);
+    btn.classList.add('selected-seat');
+    btn.textContent = '✓';
+  }
+  updateSeatStatus();
+}
+
+function updateSeatStatus() {
+  const needed = state.adult + state.disabled + state.child;
+  const chosen = state.selectedSeats.length;
+  const statusBox = document.getElementById('seat-status-box');
+  const okBox = document.getElementById('seat-ok-box');
+  const statusText = document.getElementById('seat-status-text');
+  const okText = document.getElementById('seat-ok-text');
+  const btn4 = document.getElementById('btn4');
+
+  if (chosen === 0) {
+    statusBox.style.display = 'flex'; okBox.style.display = 'none';
+    statusText.textContent = `자리를 ${needed}개 골라주세요!`;
+    btn4.disabled = true;
+  } else if (chosen < needed) {
+    statusBox.style.display = 'flex'; okBox.style.display = 'none';
+    statusText.textContent = `${needed - chosen}자리 더 선택해주세요! (${chosen}/${needed})`;
+    btn4.disabled = true;
+  } else {
+    statusBox.style.display = 'none'; okBox.style.display = 'flex';
+    okText.textContent = `✅ 선택 완료! 선택한 자리: ${state.selectedSeats.join(', ')}`;
+    btn4.disabled = false;
+  }
+}
+
+// ── 영화 선택 ───────────────────────────────────────────────────
+function selectMovie(el, name, emoji) {
+  document.querySelectorAll('.movie-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  state.movie = name; state.movieEmoji = emoji;
+  document.getElementById('btn1').disabled = false;
+}
+
+// ── 날짜 선택 ───────────────────────────────────────────────────
+function selectDate(el, dateStr) {
+  document.querySelectorAll('.date-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+  state.date = dateStr;
+  checkStep2();
+}
+
+function selectTime(el, t) {
+  document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+  state.time = t; checkStep2();
+}
+function checkStep2() { document.getElementById('btn2').disabled = !(state.date && state.time); }
+
+// ── 인원 ────────────────────────────────────────────────────────
+function changeCount(type, delta) {
+  state[type] = Math.max(0, state[type] + delta);
+  document.getElementById(type + '-val').textContent = state[type];
+  document.getElementById(type + '-minus').disabled = state[type] === 0;
+  updateTotal();
+}
+function updateTotal() {
+  const free = state.disabled > 0 ? 1 : 0;
+  const total = state.adult * 15000 + Math.max(0, state.disabled - free) * 7500 + state.child * 8000;
+  document.getElementById('total-price').textContent = total.toLocaleString() + '원';
+  document.getElementById('btn3').disabled = (state.adult + state.disabled + state.child) === 0;
+}
+
+// ── 결제 ────────────────────────────────────────────────────────
+function selectPay(el, method) {
+  document.querySelectorAll('.pay-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+  state.payMethod = method;
+  document.getElementById('btn5').disabled = false;
+}
+
+function buildSummary() {
+  const free = state.disabled > 0 ? 1 : 0;
+  const total = state.adult * 15000 + Math.max(0, state.disabled - free) * 7500 + state.child * 8000;
+  const rows = [
+    { icon: state.movieEmoji, key: '영화', val: state.movie },
+    { icon: '📅', key: '날짜', val: state.date },
+    { icon: '🕐', key: '시간', val: state.time },
+    { icon: '🧑', key: '일반', val: state.adult + '명' },
+    { icon: '♿', key: '장애인', val: state.disabled + '명' },
+    { icon: '👶', key: '어린이', val: state.child + '명' },
+    { icon: '💺', key: '좌석', val: state.selectedSeats.join(', ') },
+  ];
+  document.getElementById('summary-card').innerHTML = rows.map(r =>
+    `<div class="summary-row"><span class="summary-icon">${r.icon}</span><span class="summary-key">${r.key}</span><span class="summary-val">${r.val}</span></div>`
+  ).join('');
+  document.getElementById('final-price').textContent = total.toLocaleString() + '원';
+}
+
+function completePurchase() {
+  const free = state.disabled > 0 ? 1 : 0;
+  const total = state.adult * 15000 + Math.max(0, state.disabled - free) * 7500 + state.child * 8000;
+  const rows = [
+    { icon: state.movieEmoji, key: '영화', val: state.movie },
+    { icon: '📅', key: '날짜', val: state.date },
+    { icon: '🕐', key: '시간', val: state.time },
+    { icon: '👥', key: '인원', val: (state.adult + state.disabled + state.child) + '명' },
+    { icon: '💺', key: '좌석', val: state.selectedSeats.join(', ') },
+    { icon: '💳', key: '결제', val: state.payMethod },
+    { icon: '💰', key: '금액', val: total.toLocaleString() + '원' },
+  ];
+  document.getElementById('ticket-info').innerHTML = rows.map(r =>
+    `<div class="ticket-row"><span class="t-icon">${r.icon}</span><span class="t-key">${r.key}</span><span class="t-val">${r.val}</span></div>`
+  ).join('');
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page6').classList.add('active');
+  for (let i = 1; i <= 5; i++) {
+    document.getElementById('s' + i).className = 'step-num done';
+    document.getElementById('s' + i).textContent = '✓';
+    document.getElementById('sl' + i).className = 'step-label done';
+  }
+  window.scrollTo(0, 0);
+}
+
+// ── 단계 이동 ───────────────────────────────────────────────────
+function goStep(n) {
+  document.querySelectorAll('.page').forEach((p, i) => p.classList.toggle('active', i + 1 === n));
+  for (let i = 1; i <= 5; i++) {
+    const num = document.getElementById('s' + i);
+    const lbl = document.getElementById('sl' + i);
+    if (!num) continue;
+    if (i < n) { num.className = 'step-num done'; lbl.className = 'step-label done'; num.textContent = '✓'; }
+    else if (i === n) { num.className = 'step-num active'; lbl.className = 'step-label active'; num.textContent = i; }
+    else { num.className = 'step-num'; lbl.className = 'step-label'; num.textContent = i; }
+  }
+  if (n === 4) {
+    buildSeatGrid();
+    state.selectedSeats = [];
+    document.getElementById('seat-status-box').style.display = 'flex';
+    document.getElementById('seat-ok-box').style.display = 'none';
+    document.getElementById('seat-status-text').textContent =
+      `자리를 ${state.adult + state.disabled + state.child}개 골라주세요!`;
+    document.getElementById('btn4').disabled = true;
+  }
+  if (n === 5) buildSummary();
+  window.scrollTo(0, 0);
+}
+
+// ── 초기화 ───────────────────────────────────────────────────────
+function restart() {
+  Object.assign(state, { movie:null, movieEmoji:'', date:null, time:null, adult:0, disabled:0, child:0, selectedSeats:[], payMethod:null });
+  ['adult','disabled','child'].forEach(t => {
+    document.getElementById(t + '-val').textContent = '0';
+    document.getElementById(t + '-minus').disabled = true;
+  });
+  document.getElementById('total-price').textContent = '0원';
+  document.querySelectorAll('.movie-card,.date-btn,.time-btn,.pay-btn').forEach(el => el.classList.remove('selected'));
+  ['btn1','btn2','btn3','btn4','btn5'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = true;
+  });
+  goStep(1);
+}
+</script>
+</body>
+</html>
